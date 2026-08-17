@@ -1,0 +1,11 @@
+{
+  "name": "pump-grad-harvester",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Find recently graduated pump.fun tokens and collect their swap data (research toolkit, read-only)",
+  "dependencies": {
+    "@solana/web3.js": "1.98.4",
+    "@solana/spl-token": "0.4.15",
+    "@pump-fun/pump-swap-sdk": "1.19.0"
+  }
+}
