@@ -17,6 +17,21 @@ async function retry(fn) {
   }
 }
 
+async function getTxs(c, sigs2) {
+  try {
+    return await retry(() => c.getParsedTransactions(sigs2, { maxSupportedTransactionVersion: 0 }));
+  } catch (e) {
+    // batch-hostile RPC: fall back to singles
+    const out = [];
+    for (const s of sigs2) {
+      try { out.push(await retry(() => c.getParsedTransaction(s, { maxSupportedTransactionVersion: 0 }))); }
+      catch { out.push(null); }
+      await sleep(220);
+    }
+    return out;
+  }
+}
+
 (async () => {
   const c = new Connection(RPC, "confirmed");
   const cutoff = Date.now() / 1000 - DAYS * 86400;
@@ -39,7 +54,7 @@ async function retry(fn) {
   const seen = new Set();
   for (let i = 0; i < sigs.length && grads.length < MAX_GRADS; i += 20) {
     const chunk = sigs.slice(i, i + 20);
-    const txs = await retry(() => c.getParsedTransactions(chunk.map((x) => x.signature), { maxSupportedTransactionVersion: 0 }));
+    const txs = await getTxs(c, chunk.map((x) => x.signature));
     txs.forEach((tx, j) => {
       if (!tx || !tx.meta) return;
       const logs = (tx.meta.logMessages || []).join(" ");

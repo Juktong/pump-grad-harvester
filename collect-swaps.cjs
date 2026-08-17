@@ -21,6 +21,21 @@ const base = "data/" + slug(NAME) + "_" + SYMBOL.replace(/[^A-Za-z0-9]/g, "") + 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function retry(fn) { for (let a = 0; ; a++) { try { return await fn(); } catch (e) { if (a >= 6) throw e; await sleep(1500 * (a + 1)); } } }
 
+async function getTxs(c, sigs2) {
+  try {
+    return await retry(() => c.getParsedTransactions(sigs2, { maxSupportedTransactionVersion: 0 }));
+  } catch (e) {
+    // batch-hostile RPC: fall back to singles
+    const out = [];
+    for (const s of sigs2) {
+      try { out.push(await retry(() => c.getParsedTransaction(s, { maxSupportedTransactionVersion: 0 }))); }
+      catch { out.push(null); }
+      await sleep(220);
+    }
+    return out;
+  }
+}
+
 const unwrap = (r) => (Array.isArray(r) ? r[0] : r);
 
 (async () => {
@@ -63,7 +78,7 @@ const unwrap = (r) => (Array.isArray(r) ? r[0] : r);
   for (let i = 0; i < sample.length; i += 20) {
     const chunk = sample.slice(i, i + 20);
     let txs = [];
-    try { txs = await retry(() => c.getParsedTransactions(chunk.map((x) => x.s), { maxSupportedTransactionVersion: 0 })); } catch { txs = []; }
+    try { txs = await getTxs(c, chunk.map((x) => x.s)); } catch { txs = []; }
     const lines = [];
     for (let j = 0; j < chunk.length; j++) {
       const tx = txs[j];
