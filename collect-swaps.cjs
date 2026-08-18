@@ -93,13 +93,12 @@ const unwrap = (r) => (Array.isArray(r) ? r[0] : r);
       const signer = keys.find((k) => k.signer);
       let db = 0, dq = 0, u = null, ud = 0;
       for (const b of tx.meta.postTokenBalances || []) {
-        const acct = keys[b.accountIndex] ? keys[b.accountIndex].pubkey.toBase58() : null;
         const pre = (tx.meta.preTokenBalances || []).find((p) => p.accountIndex === b.accountIndex);
         const delta = Number(b.uiTokenAmount.uiAmountString || 0) - Number(pre ? pre.uiTokenAmount.uiAmountString || 0 : 0);
         if (!delta) continue;
-        // match pool deltas by VAULT ADDRESS (reliable; owner-match missed LP)
-        if (acct === baseVault) db += delta;
-        else if (acct === quoteVault) dq += delta;
+        // pump-amm vaults are OWNED BY the pool (not standard ATAs) — match owner===pool,
+        // split base/quote by mint. Verified against live swaps; ATA-match found 0 swaps.
+        if (b.owner === poolStr) { if (b.mint === MINT_S) db += delta; else dq += delta; }
         else if (b.mint === MINT_S && Math.abs(delta) > Math.abs(ud)) { ud = delta; u = b.owner; }
       }
       lines.push(JSON.stringify({ t: chunk[j].t, e: chunk[j].e, ty: types, sg: signer ? signer.pubkey.toBase58() : "?", u, dUserTok: Math.round(ud), db: Math.round(db), dq: Number(dq.toFixed(9)) }));
