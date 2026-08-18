@@ -3,6 +3,7 @@
 // Usage: node collect-swaps.cjs <mint> <gradIso> [name] [symbol]
 const { Connection, PublicKey } = require("@solana/web3.js");
 const { canonicalPumpPoolPda, poolV2Pda } = require("@pump-fun/pump-swap-sdk");
+const { getAssociatedTokenAddressSync } = require("@solana/spl-token");
 const fs = require("fs");
 const zlib = require("zlib");
 
@@ -48,7 +49,10 @@ const unwrap = (r) => (Array.isArray(r) ? r[0] : r);
     if (info) { pool = cand; break; }
   }
   if (!pool) throw new Error("no pool found for mint (not graduated to pump-amm?)");
-  console.log("pool:", pool.toBase58());
+  const WSOL = new PublicKey("So11111111111111111111111111111111111111112");
+  const baseVault = getAssociatedTokenAddressSync(MINT, pool, true).toBase58();
+  const quoteVault = getAssociatedTokenAddressSync(WSOL, pool, true).toBase58();
+  console.log("pool:", pool.toBase58(), "| base vault:", baseVault.slice(0,8), "| quote vault:", quoteVault.slice(0,8));
 
   let before, all = [], pages = 0;
   for (; pages < MAX_PAGES; pages++) {
@@ -66,7 +70,8 @@ const unwrap = (r) => (Array.isArray(r) ? r[0] : r);
 
   const start = GRAD_T || all[all.length - 1].t;
   const end = start + WINDOW_H * 3600;
-  const window = all.filter((x) => !x.e && x.t >= start && x.t <= end).sort((a, b) => a.t - b.t);
+  // keep BOTH successful and failed txs: failed carry the MEV/sniper signal
+  const window = all.filter((x) => x.t >= start && x.t <= end).sort((a, b) => a.t - b.t);
   const head = window.filter((x) => x.t <= start + 180);
   const tail = window.filter((x) => x.t > start + 180);
   const step = Math.max(1, Math.floor(tail.length / Math.max(1, SAMPLE - head.length)));
@@ -82,18 +87,22 @@ const unwrap = (r) => (Array.isArray(r) ? r[0] : r);
     const lines = [];
     for (let j = 0; j < chunk.length; j++) {
       const tx = txs[j];
-      if (!tx || !tx.meta) { lines.push(JSON.stringify({ t: chunk[j].t, skip: 1 })); continue; }
+      if (!tx || !tx.meta) { lines.push(JSON.stringify({ t: chunk[j].t, e: chunk[j].e, skip: 1 })); continue; }
+      const keys = tx.transaction.message.accountKeys;
       const types = [...new Set((tx.meta.logMessages || []).filter((l) => l.includes("Instruction:")).map((l) => l.split("Instruction: ")[1]))];
-      const signer = tx.transaction.message.accountKeys.find((k) => k.signer);
+      const signer = keys.find((k) => k.signer);
       let db = 0, dq = 0, u = null, ud = 0;
       for (const b of tx.meta.postTokenBalances || []) {
+        const acct = keys[b.accountIndex] ? keys[b.accountIndex].pubkey.toBase58() : null;
         const pre = (tx.meta.preTokenBalances || []).find((p) => p.accountIndex === b.accountIndex);
         const delta = Number(b.uiTokenAmount.uiAmountString || 0) - Number(pre ? pre.uiTokenAmount.uiAmountString || 0 : 0);
         if (!delta) continue;
-        if (b.owner === poolStr) { if (b.mint === MINT_S) db += delta; else dq += delta; }
+        // match pool deltas by VAULT ADDRESS (reliable; owner-match missed LP)
+        if (acct === baseVault) db += delta;
+        else if (acct === quoteVault) dq += delta;
         else if (b.mint === MINT_S && Math.abs(delta) > Math.abs(ud)) { ud = delta; u = b.owner; }
       }
-      lines.push(JSON.stringify({ t: chunk[j].t, ty: types, sg: signer ? signer.pubkey.toBase58() : "?", u, db: Math.round(db), dq: Number(dq.toFixed(6)) }));
+      lines.push(JSON.stringify({ t: chunk[j].t, e: chunk[j].e, ty: types, sg: signer ? signer.pubkey.toBase58() : "?", u, dUserTok: Math.round(ud), db: Math.round(db), dq: Number(dq.toFixed(9)) }));
     }
     fs.appendFileSync(outFile, lines.join("\n") + "\n");
     if (i % 1000 < 20) console.log("decoded", i, "/", sample.length);

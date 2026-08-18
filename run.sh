@@ -21,7 +21,10 @@ node collect-swaps.cjs "$MINT" "$GRADISO" "$NAME" "$SYMBOL"
 DECODE=$(ls -t data/*_first*h-decode.jsonl | head -1)
 STEP=$(node -e "console.log(1)") # analyze reports sampled counts; step printed by collector
 node analyze.cjs "$DECODE"
-OUT_DIR=data/normalized node normalize-swaps.cjs "$DECODE" --venue pumpswap --out "$(basename "$DECODE" .jsonl)" || echo "normalize skipped"
+NAME_SLUG=$(basename "$DECODE" .jsonl)
+INDEX=$(ls -t data/*_pool-sigs.json.gz data/*_pool-sigs.json 2>/dev/null | head -1)
+OUT_DIR=data/normalized node normalize-events.cjs "$DECODE" --venue pumpswap --out "$NAME_SLUG" || echo "events normalize skipped"
+[ -n "$INDEX" ] && OUT_DIR=data/normalized node --max-old-space-size=4096 activity.cjs "$INDEX" --out "$NAME_SLUG" || echo "activity skipped"
 # commit results (trim any file >80MB)
 find data -size +80M -name "*.json" -delete 2>/dev/null || true
 git add -A out data

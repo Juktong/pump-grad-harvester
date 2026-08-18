@@ -22,9 +22,16 @@ collect/analyze their swap history. No wallet, no trading, no secrets.
 - `SAMPLE` (default 6000) decoded transactions per token.
 - Files > 80MB are gzipped and truncated newest-first to fit.
 
-## Canonical per-swap output (for the strategy consumer)
-`normalize-swaps.cjs` converts any decode into `data/normalized/<name>.swaps.jsonl`
-+ `.schema.json` sidecar. ONE self-describing format regardless of collector:
-`{sig, slot, ts, venue, side, base_tok, quote_sol, price_sol, signer, owner,
-is_router, failed}`. price is SOL (pool-native, no USD baked in) — join a
-SOL/USD series at the strategy layer. run.sh emits this automatically.
+## Canonical EVENT output (for the strategy consumer)
+`normalize-events.cjs` → `data/normalized/<name>.events.jsonl` + schema: ONE
+self-describing format, `kind` ∈ swap|lp_deposit|lp_withdraw|failed|other.
+Record: `{sig,slot,ts,venue,kind,side,base_tok,quote_sol,price_sol,signer,owner,
+is_router,failed,instructions}`. price is SOL (pool-native; join SOL/USD at the
+strategy layer). Filter `kind=='swap'` for price/flow; `lp_*` for liquidity
+migration; `failed` for MEV/sniper pressure.
+`activity.cjs` → `data/normalized/<name>.activity.jsonl`: per-bar
+`{t,total,failed,ok,fail_rate,tx_per_min}` from the COMPLETE index — exact
+fail-rate at bar granularity (the strategy-usable failed signal; `fail_rate>0.4`
+= bot supernova). run.sh emits both automatically.
+Collector now: retains failed txs, matches pool deltas by vault address (so LP
+deposits/withdraws are captured), records per-user delta for router flagging.
