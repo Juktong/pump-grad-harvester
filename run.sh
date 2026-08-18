@@ -21,6 +21,7 @@ node collect-swaps.cjs "$MINT" "$GRADISO" "$NAME" "$SYMBOL"
 DECODE=$(ls -t data/*_first*h-decode.jsonl | head -1)
 STEP=$(node -e "console.log(1)") # analyze reports sampled counts; step printed by collector
 node analyze.cjs "$DECODE"
+OUT_DIR=data/normalized node normalize-swaps.cjs "$DECODE" --venue pumpswap --out "$(basename "$DECODE" .jsonl)" || echo "normalize skipped"
 # commit results (trim any file >80MB)
 find data -size +80M -name "*.json" -delete 2>/dev/null || true
 git add -A out data

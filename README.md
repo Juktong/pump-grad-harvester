@@ -21,3 +21,10 @@ collect/analyze their swap history. No wallet, no trading, no secrets.
 - `MAX_PAGES` (default 300) signature pages per token (300k sigs).
 - `SAMPLE` (default 6000) decoded transactions per token.
 - Files > 80MB are gzipped and truncated newest-first to fit.
+
+## Canonical per-swap output (for the strategy consumer)
+`normalize-swaps.cjs` converts any decode into `data/normalized/<name>.swaps.jsonl`
++ `.schema.json` sidecar. ONE self-describing format regardless of collector:
+`{sig, slot, ts, venue, side, base_tok, quote_sol, price_sol, signer, owner,
+is_router, failed}`. price is SOL (pool-native, no USD baked in) — join a
+SOL/USD series at the strategy layer. run.sh emits this automatically.
